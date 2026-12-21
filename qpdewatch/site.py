@@ -13,12 +13,23 @@ from datetime import date
 from pathlib import Path
 
 from . import favourites as favs
+from . import store
 from .config import DOCS_DIR, Vocabularies
 
-NEW_WINDOW_DAYS = 30
+
+def last_harvest_date(state: dict | None = None) -> str:
+    """Date of the most recent harvest run, as recorded in data/state.json.
+
+    `last_attempt` rather than `last_harvest`: it advances on every run, while
+    `last_harvest` only advances on a clean one, and a throttled run still adds
+    papers (arXiv results before the 429, plus the Crossref pass).
+    """
+    state = store.load_state() if state is None else state
+    return state.get("last_attempt") or state.get("last_harvest") or ""
 
 
-def _pack(rows: list[dict], vocab: Vocabularies, starred: dict[str, str]) -> dict:
+def _pack(rows: list[dict], vocab: Vocabularies, starred: dict[str, str],
+          listed: dict[str, str]) -> dict:
     """Compact the rows: vocabulary terms become indices into shared name lists."""
     names = {
         "fam": list(vocab.algorithm_families),
@@ -51,7 +62,8 @@ def _pack(rows: list[dict], vocab: Vocabularies, starred: dict[str, str]) -> dic
             "pc": r["problem_class"],
             "rv": 1 if r["is_review"] else 0,
             "q": 1 if r["cfd_facing"] else 0,
-            "s": r["first_seen"], "ab": r["abstract"],
+            # date first listed in the published corpus (drives the "new" badge)
+            "s": listed.get(r["uid"], r["first_seen"]), "ab": r["abstract"],
         })
     classes = sorted({r["problem_class"] for r in rows})
     return {"rows": packed, **names, "pclass": classes, "src": src_names,
@@ -60,11 +72,18 @@ def _pack(rows: list[dict], vocab: Vocabularies, starred: dict[str, str]) -> dic
 
 def build(rows: list[dict], vocab: Vocabularies, outdir: Path | None = None,
           title: str = "Quantum algorithms for PDEs — literature watch",
-          starred: dict[str, str] | None = None) -> Path:
+          starred: dict[str, str] | None = None,
+          listed: dict[str, str] | None = None,
+          new_since: str | None = None) -> Path:
+    """`listed`: {uid: date first published}, from store.update_listed.
+    `new_since`: rows listed on or after this date get the "new" badge; defaults
+    to the date of the last harvest run, i.e. "new since the last harvest"."""
     outdir = outdir or DOCS_DIR
     outdir.mkdir(parents=True, exist_ok=True)
     starred = favs.load() if starred is None else starred
-    payload = _pack(rows, vocab, starred)
+    listed = {} if listed is None else listed
+    new_since = last_harvest_date() if new_since is None else new_since
+    payload = _pack(rows, vocab, starred, listed)
     payload["meta"] = {
         "generated": date.today().isoformat(),
         "n_total": len(rows),
@@ -74,7 +93,8 @@ def build(rows: list[dict], vocab: Vocabularies, outdir: Path | None = None,
         "n_cited": sum(1 for r in rows if r["citations_crossref"] is not None),
         "n_review": sum(1 for r in rows if r["is_review"]),
         "schema_version": vocab.schema_version,
-        "new_window_days": NEW_WINDOW_DAYS,
+        "new_since": new_since,
+        "n_new": sum(1 for p in payload["rows"] if new_since and p["s"] >= new_since),
     }
     blob = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     html = TEMPLATE.replace("__TITLE__", title).replace("__PAYLOAD__", blob)
@@ -183,7 +203,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   <label class="toggle"><input type="checkbox" id="cfd"> CFD</label>
   <label class="toggle"><input type="checkbox" id="rev"> Reviews</label>
   <label class="toggle"><input type="checkbox" id="fav"> &#9733; Starred</label>
-  <label class="toggle"><input type="checkbox" id="new"> New</label>
+  <label class="toggle" title="Added to the published corpus since the last harvest"><input type="checkbox" id="new"> New</label>
   <button id="reset">Reset</button>
   <button id="export">Export favourites</button>
   <button id="csv">Download CSV</button>
@@ -216,11 +236,10 @@ const MODE = {f:'and', p:'and', x:'and', dt:'or', pc:'or', sl:'or'};
 const sel = {f:new Set(), p:new Set(), x:new Set(), dt:new Set(), pc:new Set(), sl:new Set()};
 let sortKey = 'd', sortDir = -1;
 
-const newCutoff = (() => {
-  const d = new Date(META.generated);
-  d.setDate(d.getDate() - META.new_window_days);
-  return d.toISOString().slice(0, 10);
-})();
+// "new" = first listed in the published corpus on or after the last harvest
+// run: covers newly harvested papers and ones newly admitted by a vocabulary
+// change or an abstract backfill (see store.update_listed).
+const isNew = r => !!META.new_since && r.s >= META.new_since;
 
 // ---- favourites: data/favourites.txt is authoritative, localStorage is the
 // working copy. Seeding only on first visit made the file write-only ever
@@ -252,6 +271,7 @@ function saveFav() {
 document.getElementById('meta').textContent =
   `${META.n_core} core papers · ${META.n_cfd} CFD-facing · ${META.n_adjacent} adjacent `
   + `(hidden by default) · ${META.n_review} reviews · `
+  + (META.new_since ? `${META.n_new} new in last harvest (${META.new_since}) · ` : '')
   + `${META.n_cited} with Crossref counts · vocabulary v${META.schema_version} · `
   + `updated ${META.generated}`;
 
@@ -408,7 +428,7 @@ function current() {
     if (cfdOnly && !r.q) return false;
     if (revOnly && !r.rv) return false;
     if (favOnly && !(r.i in FAV)) return false;
-    if (newOnly && !(r.s >= newCutoff)) return false;
+    if (newOnly && !isNew(r)) return false;
     const yr = parseInt(r.d.slice(0, 4), 10);
     if (!isNaN(y0) && yr < y0) return false;
     if (!isNaN(y1) && yr > y1) return false;
@@ -460,7 +480,7 @@ function render() {
       `<td class="star${r.i in FAV ? ' on' : ''}">${r.i in FAV ? '\u2605' : '\u2606'}</td>` +
       `<td class="date">${r.d}</td>` +
       `<td class="title"><b>${tex(r.t)}</b>` +
-        (r.s >= newCutoff ? '<span class="badge">new</span>' : '') +
+        (isNew(r) ? '<span class="badge">new</span>' : '') +
         ` <a href="${r.u}" target="_blank" rel="noopener">${esc(r.lbl)}</a>` +
         `<div class="chips">${chips}</div></td>` +
       `<td>${shortAuthors(r)}</td>` +

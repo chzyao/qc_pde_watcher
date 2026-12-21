@@ -5,10 +5,11 @@
 # Edit freely: tags are recomputed from scratch on every run, so a vocabulary change
 # propagates to the whole corpus, not just to new papers.
 #
-# Versions are a 0.x series for the duration of the PhD's early stage: the
-# vocabulary is expected to keep moving, and nothing downstream should treat a
-# version as stable. Quote the value — it is a string, not a number, so that
-# 0.10 sorts after 0.9 rather than equalling 0.1.
+# Versions v0.1–v0.4 were the 0.x series of the PhD's early stage, while the
+# vocabulary was still moving. v1.0 is the vocabulary as it stands after the
+# first term of the PhD. Bump the minor (1.1, 1.2, ...) for additive changes and
+# the major when a change re-files existing papers. Quote the value — it is a
+# string, not a number, so that 1.10 sorts after 1.9 rather than equalling 1.1.
 #
 # v0.1 = the vocabulary used for the original 700-paper corpus.
 # v0.2 = adds the Lindbladian/open-system family and fixes the lattice-Boltzmann
@@ -20,7 +21,14 @@
 #        Lindbladian, reservoir-computing and quantum-walk papers were only
 #        kept when they happened to also say "quantum algorithm" somewhere.
 #        Found by tests/test_discover_site.py, not by reading the output.
-schema_version = "0.4"
+# v1.0 = the vocabulary after the first term of the PhD. Adds a "Quantum operator learning / neural operators" family (QDeepONet,
+#        QFNO, quantum Fourier networks/layers, spectral/wavelet/graph/Laplace
+#        neural operators, learned solution operators). Bare "operator learning"
+#        is deliberately NOT a match: in this corpus it also means "learning a
+#        compact circuit for a matrix operator" (2606.20184, 2612.13489), so it
+#        only counts when qualified as an ML method for PDEs. Classical neural
+#        operators still need a quantum term to pass the screen.
+schema_version = "1.0"
 
 # ---------------------------------------------------------------------------
 # Relevance screen. A record is kept if it matches quantum_terms AND pde_terms
@@ -31,7 +39,7 @@ schema_version = "0.4"
 # Every method the [algorithm_families] vocabulary can tag must also be
 # recognised here, or papers using only that method's name are screened out
 # before they can ever be tagged. Adding a family means adding its name below.
-quantum_terms = '(quantum (algorithm|comput|circuit|register|processor|hardware|subroutine|solver|advantage|speedup|simulat|annea|linear|state prep|amplitude)|qubit|HHL|QLSA|QSVT|quantum signal processing|block[- ]encod|variational quantum|VQE|VQA|QAOA|NISQ|fault[- ]tolerant|Carleman|Schr(o|\u00f6)dinger(isation|ization)|LCHS|linear combination of (unitaries|Hamiltonian)|tensor network|matrix product state|quantum[- ]inspired|annealer|amplitude (estimation|amplification)|Grover|phase estimation|quantum machine learning|\bQML\b|quantum (neural|kernel|reservoir|walk|generative|transformer)|\bQPINN\b|quantum lattice (Boltzmann|gas|kinetic)|\bQLBM\b|Lindblad|\bGKSL\b|Koopman.?von Neumann|\bKvN\b|density matrix encoding|open quantum system)'
+quantum_terms = '(quantum (algorithm|comput|circuit|register|processor|hardware|subroutine|solver|advantage|speedup|simulat|annea|linear|state prep|amplitude)|qubit|HHL|QLSA|QSVT|quantum signal processing|block[- ]encod|variational quantum|VQE|VQA|QAOA|NISQ|fault[- ]tolerant|Carleman|Schr(o|\u00f6)dinger(isation|ization)|LCHS|linear combination of (unitaries|Hamiltonian)|tensor network|matrix product state|quantum[- ]inspired|annealer|amplitude (estimation|amplification)|Grover|phase estimation|quantum machine learning|\bQML\b|quantum (neural|kernel|reservoir|walk|generative|transformer)|\bQPINN\b|quantum lattice (Boltzmann|gas|kinetic)|\bQLBM\b|Lindblad|\bGKSL\b|Koopman.?von Neumann|\bKvN\b|density matrix encoding|open quantum system|quantum (DeepONet|Fourier (neural|network|layer)|operator (learning|network))|hybrid quantum.?classical (\w+ )?(operator learning|neural operator)|\bQ-?DeepONet\b|\bQ-?FNO\b)'
 pde_terms = '(partial differential|differential equation|\bPDE\b|\bODE\b|Navier.?Stokes|Euler equation|Burgers|advection|diffusion equation|convection|Poisson equation|Laplace equation|heat equation|wave equation|Boltzmann|fluid|flow field|turbulen|\bCFD\b|linear system|finite (difference|element|volume)|Maxwell|magnetohydrodynam|hydrodynam|reaction.?diffusion|Fokker.?Planck|Black.?Scholes|elasticity|aerodynam|porous media|shallow water|Vlasov|kinetic equation|transport equation|numerical (solver|simulation|scheme)|discretis|discretiz)'
 hard_exclude = '(No Drama|AInsteinBench|Gate Architecture via Teleportation|full adder in Ising|molecular response properties|eigensolver using variational adiabatic|chemistry in Hamiltonian-wavefunction|Multiscale Modeling: A Hierarchy|Highly Excited Eigenstates|Corrosion Modeling)'
 
@@ -58,6 +66,10 @@ cfd_pde_targets = [
 "Carleman / Koopman linear embedding" = '(Carleman|Koopman.?von Neumann|\bKvN\b|Koopman operator|linear embedding|level.?set method)'
 "Variational / VQA" = '(variational quantum|\bVQA\b|\bVQE\b|\bQAOA\b|ansatz|parameteri[sz]ed quantum circuit|parametri[sz]ed quantum circuit|differentiable quantum|variational (algorithm|solver|principle|ansatz)|McLachlan|variational (imaginary|real).?time)'
 "Quantum machine learning / surrogates" = '(quantum machine learning|\bQML\b|quantum neural (network|operator)|\bQNN\b|quantum (convolutional|recurrent|graph|generative) (neural )?(network|model)|physics.?informed (quantum|neural network)|\bQPINN\b|\bPINN\b|quantum reservoir computing|quantum (kernel|feature map|feature encoding|data encoding)|quantum transformer|quantum attention|neural operator|DeepONet|Fourier neural operator|\bFNO\b|surrogate (model|circuit)|quantum reinforcement learning|quantum extreme learning|data.?driven (model|surrogate))'
+# Narrower than the QML family above, and papers usually carry both tags. Every
+# term here must be an ML-operator-learning signal: see the v1.0 note at the top
+# for why bare "operator learning" is excluded.
+"Quantum operator learning / neural operators" = '(neural operators?\b|DeepONet|\bQ-?FNO\b|\bFNO\b|quantum Fourier (neural|network|layer)|(quantum|hybrid quantum.?classical|neural|unsupervised|supervised|physics.?informed|data.?driven) operator learning|operator learning (framework|model|architecture|paradigm|approach|enables)|operator learning (\w+ ){0,2}for (partial differential|PDE|parametric)|operator networks?\b|learn(ing|s|ed)? (the |a |an )?(\w+ )?solution operators?|function.?to.?function (map|regression|learning))'
 "Quantum lattice Boltzmann / lattice gas" = '(lattice Boltzmann|lattice gas|\bQLBM\b|Carleman.?lattice|collision.{0,25}streaming|streaming.{0,25}collision)'
 "Quantum annealing / QUBO" = '(quantum anneal|annealer|\bQUBO\b|D.?Wave|Ising machine)'
 "Tensor networks / quantum-inspired" = '(tensor network|matrix product state|\bMPS\b|quantum.?inspired|tensor train|quantics|quantized tensor)'

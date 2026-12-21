@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from qpdewatch import site
+from qpdewatch import site, store
 from qpdewatch.config import load_vocabularies
 from qpdewatch.discover import merge_crossref, normalise, strip_jats, to_record
 from qpdewatch.tag import build_rows
@@ -101,6 +101,39 @@ def test_off_topic_crossref_hit_is_dropped_at_ingest(vocab):
     assert stats["off_topic"] == 1 and corpus == {}
 
 
+# --- operator learning (vocabulary v1.0) ---------------------------------
+
+OPLEARN = "Quantum operator learning / neural operators"
+
+
+@pytest.mark.parametrize("title, abstract", [
+    ("QFNO for turbulent flow", "We train a QFNO surrogate for the Navier-Stokes equations."),
+    ("Quantum DeepONet", "We accelerate DeepONet with a quantum circuit for parametric PDEs."),
+    ("Quantum Fourier networks for parametric PDEs", "A quantum Fourier layer for the heat equation."),
+    ("NVQLS", "The first hybrid quantum-classical operator learning framework for PDEs."),
+    ("Learned solvers", "A variational quantum circuit learns the solution operator of a PDE."),
+])
+def test_quantum_operator_learning_is_screened_in_and_tagged(vocab, title, abstract):
+    rows = build_rows({"x": arxiv_rec("x", title, abstract)}, vocab)
+    assert rows, "screened out"
+    assert OPLEARN in rows[0]["algorithm_families"]
+
+
+def test_operator_learning_in_the_circuit_compilation_sense_is_not_tagged(vocab):
+    # 2612.13489: "operator learning" = learning a shallow gate sequence for a matrix.
+    rec = arxiv_rec("y", "Variational quantum algorithms for Burgers equation",
+                    "In the presented methodology, operator learning techniques are used "
+                    "to obtain a shallow gate sequence for the quantum circuit.")
+    rows = build_rows({"y": rec}, vocab)
+    assert rows and OPLEARN not in rows[0]["algorithm_families"]
+
+
+def test_classical_neural_operator_paper_does_not_pass_the_quantum_screen(vocab):
+    rec = arxiv_rec("z", "Fourier neural operator for turbulence",
+                    "A neural operator learns the Navier-Stokes solution operator on GPUs.")
+    assert build_rows({"z": rec}, vocab) == []
+
+
 # --- generated site ------------------------------------------------------
 
 def test_site_builds_parseable_payload(tmp_path, vocab):
@@ -146,6 +179,46 @@ def test_viewer_resyncs_stars_when_the_committed_file_changes(tmp_path, vocab):
         re.search(r'<script id="payload" type="application/json">(.*?)</script>',
                   cleared.read_text(encoding="utf-8"), re.S).group(1).replace("<\\/", "</"))
     assert payload2["seed"] == {}, "an emptied favourites file must publish an empty seed"
+
+
+def _payload(path):
+    return json.loads(re.search(r'<script id="payload" type="application/json">(.*?)</script>',
+                                path.read_text(encoding="utf-8"), re.S)
+                      .group(1).replace("<\\/", "</"))
+
+
+def test_listing_ledger_bootstraps_from_first_seen_then_stamps_new_arrivals(tmp_path, vocab):
+    path = tmp_path / "listed.json"
+    old = arxiv_rec("old", "Quantum algorithm for the heat equation")   # first_seen 2026-01-01
+    assert store.update_listed(build_rows({"old": old}, vocab), path, today="2026-12-21") \
+        == {"old": "2026-01-01"}, "first build must not declare the whole corpus new"
+
+    # A record already on file (old first_seen) that only now passes the screen,
+    # e.g. after a vocabulary change, is stamped with today's date.
+    late = arxiv_rec("late", "Quantum algorithm for the wave equation")
+    listed = store.update_listed(build_rows({"old": old, "late": late}, vocab), path,
+                                 today="2026-12-28")
+    assert listed == {"old": "2026-01-01", "late": "2026-12-28"}
+    # Rebuilding later never moves an existing date.
+    assert store.update_listed(build_rows({"old": old, "late": late}, vocab), path,
+                               today="2027-01-04")["late"] == "2026-12-28"
+
+
+def test_new_badge_means_listed_since_the_last_harvest(tmp_path, vocab):
+    corpus = {"a": arxiv_rec("a", "Quantum algorithm for the heat equation"),
+              "b": arxiv_rec("b", "Quantum algorithm for the wave equation")}
+    rows = build_rows(corpus, vocab)
+    out = site.build(rows, vocab, outdir=tmp_path, starred={},
+                     listed={"a": "2026-12-01", "b": "2026-12-21"}, new_since="2026-12-21")
+    p = _payload(out)
+    assert p["meta"]["new_since"] == "2026-12-21" and p["meta"]["n_new"] == 1
+    assert {r["i"]: r["s"] for r in p["rows"]} == {"a": "2026-12-01", "b": "2026-12-21"}
+
+
+def test_last_harvest_date_prefers_last_attempt():
+    assert site.last_harvest_date({"last_harvest": "2026-12-14",
+                                   "last_attempt": "2026-12-21"}) == "2026-12-21"
+    assert site.last_harvest_date({}) == ""
 
 
 def test_site_payload_cannot_break_out_of_the_script_tag(tmp_path, vocab):

@@ -39,4 +39,11 @@ queries = [
   'abs:"Lindblad" AND abs:"differential equations"',
   'abs:"open quantum system" AND abs:"differential equation"',
   'abs:"non-unitary" AND abs:"quantum algorithm"',
+  # Added with vocabulary v1.0: no query targeted quantum operator learning, so
+  # QDeepONet / QFNO-style papers only arrived when they also happened to match
+  # a solver query. "neural operator" also covers Fourier/graph/wavelet variants.
+  'abs:"quantum" AND abs:"neural operator"',
+  'abs:"quantum" AND abs:"operator learning"',
+  'abs:"quantum" AND abs:"DeepONet"',
+  'abs:"quantum" AND abs:"solution operator" AND abs:"learning"',
 ]

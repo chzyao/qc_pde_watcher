@@ -87,7 +87,11 @@ def do_build(args, corpus: dict | None = None) -> None:
         raise SystemExit("no records survived the screen — check config/vocabularies.toml")
     csv_path = tag.write_csv(rows)
     tables = coverage.write_tables(rows, vocab)
-    html = site.build(rows, vocab)
+    # An --include-abstractless preview must not stamp the ledger, or those
+    # papers would never count as new once their abstract actually arrives.
+    listed = (store.load_listed() if args.include_abstractless
+              else store.update_listed(rows))
+    html = site.build(rows, vocab, listed=listed)
     core = coverage.statistical_rows(rows)
     n_adj = sum(1 for r in rows if r["tier"] == "adjacent")
     n_cfd = sum(1 for r in core if r["cfd_facing"])

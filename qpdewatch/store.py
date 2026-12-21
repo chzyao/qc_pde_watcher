@@ -68,6 +68,47 @@ def save_state(state: dict, path: Path | None = None) -> None:
     os.replace(tmp, path)
 
 
+# --- listing ledger ------------------------------------------------------
+# {uid: date the paper first appeared in the PUBLISHED corpus}. Distinct from
+# first_seen (date first harvested): a record already on file can become
+# visible later, when a vocabulary change lets it through the screen or the
+# backfill finds its abstract. The viewer's "new" badge keys on this date, so
+# such papers count as new too. Entries are never removed, so a paper dropped
+# and later re-admitted keeps its original date.
+
+LISTED_PATH = DATA_DIR / "listed.json"
+
+
+def load_listed(path: Path | None = None) -> dict[str, str]:
+    path = path or LISTED_PATH
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def update_listed(rows: list[dict], path: Path | None = None,
+                  today: str | None = None) -> dict[str, str]:
+    """Stamp published rows that have no listing date yet, save, and return the ledger.
+
+    On first use (no ledger file) existing rows are back-dated to their
+    first_seen, so the ledger starts out agreeing with the harvest history
+    instead of declaring the whole corpus new today.
+    """
+    path = path or LISTED_PATH
+    today = today or date.today().isoformat()
+    bootstrap = not path.exists()
+    listed = load_listed(path)
+    changed = bootstrap
+    for r in rows:
+        if r["uid"] not in listed:
+            listed[r["uid"]] = (r.get("first_seen") or today) if bootstrap else today
+            changed = True
+    if changed:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(listed, indent=0, sort_keys=True) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+    return listed
+
+
 def merge(corpus: dict[str, dict], harvested: dict[str, dict],
           today: str | None = None) -> tuple[int, int]:
     """Merge harvested records in place. Returns (n_new, n_updated).

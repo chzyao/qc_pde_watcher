@@ -72,7 +72,11 @@ jobs:
           # figures and the site are gitignored derived outputs, rebuilt here and
           # published below rather than committed. Committing them would add
           # megabytes to history every week for no recoverable information.
-          if git diff --cached --quiet -- data/corpus.jsonl; then
+          # data/listed.json (when each paper was first published, which drives
+          # the viewer's "new" badge) can change without the corpus, e.g. after a
+          # vocabulary change admits papers already on file; it must be committed
+          # then too, or those papers are re-stamped as new every week.
+          if git diff --cached --quiet -- data/corpus.jsonl data/listed.json; then
             echo "no new papers and no citation changes"
             git reset -q
           else

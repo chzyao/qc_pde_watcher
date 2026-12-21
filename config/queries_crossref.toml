@@ -33,4 +33,7 @@ queries = [
   "quantum algorithm Vlasov kinetic equation",
   "Lindblad open system linear differential equations quantum algorithm",
   "block encoding finite difference operator",
+  "quantum neural operator partial differential equations",
+  "quantum DeepONet operator learning",
+  "quantum Fourier neural operator PDE",
 ]

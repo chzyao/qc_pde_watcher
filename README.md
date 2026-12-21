@@ -139,7 +139,13 @@ works from `file://` and from Pages alike.
 - **Facets** for algorithm family, PDE target, capability axis, document type and problem
   class. The three analytical facets use AND within the facet (find papers covering *both*
   readout and geometry); the two categorical ones use OR. Each panel says which.
-- **Quick toggles** for CFD-facing, reviews, starred and new-in-30-days.
+- **Quick toggles** for CFD-facing, reviews, starred and new.
+- **"New"** means *added to the published corpus since the last harvest run*
+  (`last_attempt` in `data/state.json`). That covers freshly harvested papers and also
+  records already on file that become visible later — admitted by a vocabulary change, or
+  released once the backfill finds their abstract. The date each paper was first published
+  is kept in `data/listed.json`, which `qpdewatch build` maintains; dates are never moved,
+  so rebuilding does not make old papers new again. The header shows the count and date.
 - **Starring.** Click the star in the first column. `data/favourites.txt` is authoritative
   and localStorage is the working copy. Press **Export favourites**, replace
   `data/favourites.txt` with the download and commit — now the star is permanent, survives
@@ -177,10 +183,11 @@ Python regexes in TOML literal strings (single-quoted, so backslashes need no es
 
 Add a family, split an axis, tighten a pattern, then `python -m qpdewatch build` and the
 whole corpus is re-tagged. Bump `schema_version` when you change semantics — it is a quoted
-string on a 0.x series (`"0.1"`, `"0.2"`, `"0.3"`) and stays below 1.0 while the vocabulary
-is still moving. Quoting matters because an unquoted `0.10` is parsed as a float equal to
-`0.1`, silently colliding the tenth revision with the first. Note that string ordering is
-*not* version ordering either — `"0.10" < "0.9"` lexically — so compare versions by reading
+string. `"0.1"`–`"0.4"` were the early-stage series; `"1.0"` is the vocabulary after the
+first term of the PhD. Bump the minor (`"1.1"`) for additive changes and the major when a
+change re-files existing papers. Quoting matters because an unquoted `1.10` is parsed as a
+float equal to `1.1`, silently colliding the tenth revision with the first. Note that string
+ordering is *not* version ordering either — `"1.10" < "1.9"` lexically — so compare versions by reading
 the changelog, not by sorting. It is stamped
 into the HTML header so a published table says which vocabulary produced it.
 
@@ -289,7 +296,9 @@ Written for the case that actually matters: you come back after four months and
 need to change something without breaking a corpus you can no longer re-derive.
 
 **What is source and what is derived.** `data/corpus.jsonl`, `data/favourites.txt`,
-`data/state.json`, `config/` and `qpdewatch/` are the source of truth and are tracked.
+`data/state.json`, `data/listed.json`, `config/` and `qpdewatch/` are the source of truth
+and are tracked. (`listed.json` is written by `build`, but it records history — when each
+paper first appeared — so it cannot be regenerated and must be committed.)
 Everything else under `data/` and `docs/` is derived, gitignored, and rebuilt by
 `qpdewatch build` in seconds. If you ever see a derived file in a diff, something has gone
 wrong with `.gitignore`. `docs/gap_map.md` is prose, so it *is* tracked.

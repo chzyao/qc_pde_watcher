@@ -4,11 +4,35 @@ Dated entries, newest first. The thing most worth recording is **why a number
 changed**, because corpus counts move for both scientific and bookkeeping
 reasons and a year later you will not remember which was which.
 
-Vocabulary versions (`config/vocabularies.toml` → `schema_version`) stay on a
-0.x series while the tagging keeps moving. Counts produced under different
+Vocabulary versions (`config/vocabularies.toml` → `schema_version`) were a 0.x
+series during the PhD's early stage; v1.0 is the vocabulary after the first
+term. Counts produced under different
 vocabulary versions are not comparable.
 
 ## Unreleased
+
+### Added
+- **Vocabulary v1.0: the vocabulary after the first term of the PhD.** Ends the
+  0.x series; minor bumps are now additive, major bumps re-file papers.
+  Adds quantum operator learning: new algorithm family
+  `Quantum operator learning / neural operators` (QDeepONet, QFNO, quantum
+  Fourier networks/layers, neural-operator variants, learned solution
+  operators). Tags 8 existing published papers; one of them
+  (2605.27408, NVQLS) previously carried no ML tag at all. Bare "operator
+  learning" is excluded because 2606.20184 and 2612.13489 use it for circuit
+  compilation. The screen now recognises the quantum-qualified forms, and four
+  arXiv + three Crossref queries target the topic. Run
+  `qpdewatch harvest --full` once to back-fill history for the new queries.
+
+### Changed
+- **"New" now means "added to the published corpus since the last harvest"**,
+  replacing "first seen within 30 days of the build". It keys on a new tracked
+  ledger, `data/listed.json` ({uid: date first published}), maintained by
+  `build`, so papers that were already on file but only now pass the screen
+  (vocabulary change) or gain an abstract are flagged too. Bootstrapped from
+  `first_seen`, so the first build flagged only the 14 papers from the
+  2026-12-21 harvest. The weekly job now also commits when only the ledger
+  changed.
 
 ### Fixed
 - **A throttled arXiv no longer destroys a whole run.** `harvest()` caught
